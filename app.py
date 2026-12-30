@@ -19,7 +19,7 @@ def create_app(overrides=None):
 
     # Amprenta fișierelor statice intră în URL, ca telefoanele să ia mereu versiunea nouă.
     digest = hashlib.sha256()
-    for name in ("css/style.css", "js/game.js", "images/icons.svg"):
+    for name in ("css/style.css", "js/game.js", "js/sound.js", "images/icons.svg"):
         with app.open_resource(f"static/{name}") as handle:
             digest.update(handle.read())
     version = digest.hexdigest()[:10]

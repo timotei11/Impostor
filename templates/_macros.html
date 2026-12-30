@@ -17,6 +17,13 @@
 </div>
 {% endmacro %}
 
+{% macro volume(key, title, text) %}
+<div class="volume">
+  {{ switch("set-" ~ key, title, text) }}
+  <input class="slider" type="range" id="level-{{ key }}" min="5" max="100" step="5" aria-label="{{ t('Intensitate: {name}', name=title) }}">
+</div>
+{% endmacro %}
+
 {% macro password_field(note="") %}
 <div class="field">
   <label for="password">{{ t('Parola camerei') }}</label>

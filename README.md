@@ -79,7 +79,7 @@ La actualizări: înlocuiește fișierele, păstrează folderul `instance/` (sta
 
 ## Camerele
 
-- Camerele deschise apar pe site cu numele gazdei, iar ceilalți aleg camera și scriu parola. Cei din cameră pot revedea parola cu butonul de ochi, de aceea se păstrează necriptată pe server: nu folosi una personală. După 10 parole greșite într-un minut intrarea se blochează temporar.
+- Camerele deschise apar pe site cu numele gazdei, iar ceilalți aleg camera și scriu parola. Cei din cameră pot revedea parola cu butonul de ochi, de aceea se păstrează necriptată pe server: nu folosi una personală. Cine intră din linkul trimis din cameră scrie doar numele, fără parolă. După 10 parole greșite într-un minut intrarea se blochează temporar.
 - Se intră doar înainte de start. După o partidă, gazda poate apăsa „Înapoi în cameră” ca să mai intre cineva.
 - Gazda conduce: pornește votul, dezvăluie voturile, trece peste cine nu răspunde. Dacă dispare un minut, rolul trece la alt jucător, apoi revine la ea.
 - Dacă cineva iese, jocul continuă fără el.
@@ -96,6 +96,23 @@ La actualizări: înlocuiește fișierele, păstrează folderul `instance/` (sta
 
 Limită: pe un telefon comun, cine îl are în mână poate apăsa în locul altcuiva.
 
+## Sunet și vibrații
+
+Muzica, efectele și vibrațiile se opresc și se reglează separat din *Setări*. Se salvează pe fiecare telefon.
+
+- Sunetul pornește la prima atingere, regulă impusă de browsere. Într-o cameră, muzica se aude doar pe telefonul gazdei.
+- Pe iPhone, cu iOS 17 sau mai nou, sunetul se aude și cu telefonul pe silențios.
+- Safari nu are vibrații pentru site-uri. Jocul încearcă un impuls scurt, care merge doar pe unele versiuni de iOS.
+
+## Câți jucători duce
+
+```bash
+python tools/load_test.py                                                    # local, 50 de jucători
+python tools/load_test.py https://UTILIZATOR.pythonanywhere.com --players 100
+```
+
+Simulează jucători care joacă partide întregi, câte 10 într-o cameră. Camerele de test apar în lista de pe site cât rulează testul, apoi dispar. Rulează-l când nu joacă nimeni.
+
 ## Structură
 
 | Fișier | Rol |
@@ -107,6 +124,9 @@ Limită: pe un telefon comun, cine îl are în mână poate apăsa în locul alt
 | `words.py` | cuvinte și traduceri |
 | `database.py` | sesiuni, camere și statistici în SQLite |
 | `config.py` | configurare |
+| `static/js/game.js` | ecranele și schimbarea lor fără reîncărcare |
+| `static/js/sound.js` | muzică, efecte, vibrații |
+| `tools/load_test.py` | testul cu mulți jucători |
 | `data/words_ro.json` | 10 categorii × 100 de perechi |
 
 ## Cuvinte noi

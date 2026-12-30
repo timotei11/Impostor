@@ -357,6 +357,24 @@ class Rooms(unittest.TestCase):
         for bad in ({"name": "", "password": "abc"}, {"name": "A", "password": "ab"}, {"name": "A"}):
             self.assertEqual(app.test_client().post("/api/room/create", json=bad).status_code, 400)
 
+    def test_invite_link_needs_no_password(self):
+        room = Room(3)
+        link = room.view(1)["invite"]
+        code, invite = link.split("/")[-2:]
+        self.assertEqual(code, room.code)
+        guest = app.test_client()
+        page = guest.get(link).text
+        self.assertIn("P0", page)
+        self.assertNotIn('id="password"', page)
+        self.assertEqual(guest.post("/api/room/join", json={"code": code, "invite": invite, "name": "Dan"}).status_code, 200)
+        self.assertEqual(len(room.view(0)["members"]), 4)
+        # Secretul din link nu se vede din afara camerei, iar unul greșit cere parola.
+        stranger = app.test_client()
+        self.assertNotIn(invite, stranger.get("/api/rooms").text + stranger.get(f"/join/{code}").text)
+        self.assertIn('id="password"', stranger.get(f"/join/{code}/gresit").text)
+        for bad in ("gresit", "", None, 5):
+            self.assertEqual(stranger.post("/api/room/join", json={"code": code, "invite": bad, "name": "X"}).status_code, 400)
+
     def test_too_few_players_for_impostors(self):
         room = Room(6, mode="custom", impostors=3)
         self.assertEqual(room.view(0)["needed"], 7)

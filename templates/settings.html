@@ -1,13 +1,18 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icon, page_bar, switch with context %}
+{% from "_macros.html" import icon, page_bar, switch, volume with context %}
 {% block title %}{{ t('Setări') }} | IMPOSTOR{% endblock %}
 {% block page %}settings{% endblock %}
 {% block body %}
 {{ page_bar(t('Setări'), url_for('main.index')) }}
 <main class="setup">
   <section>
-    {{ switch('set-sound', t('Sunete'), t('Efecte scurte la dezvăluire, vot și final.')) }}
-    <div id="vibrate-row">{{ switch('set-vibrate', t('Vibrații'), t('La dezvăluirea cuvântului și când expiră timpul.')) }}</div>
+    {{ volume('music', t('Muzică'), t('Într-o cameră se aude doar pe telefonul gazdei.')) }}
+    {{ volume('effects', t('Efecte'), t('La atingeri, la rândul tău, la vot și la final.')) }}
+    {{ volume('vibrate', t('Vibrații'), '') }}
+    <p class="muted" id="vibrate-android" hidden>{{ t('Mai tare înseamnă vibrații mai lungi. Dacă nu simți nimic, verifică dacă telefonul are vibrațiile pornite.') }}</p>
+    <p class="muted" id="vibrate-iphone" hidden>{{ t('Safari permite doar un impuls scurt, cu putere fixă, și nu pe toate versiunile de iOS.') }}</p>
+  </section>
+  <section>
     {{ switch('set-motion', t('Fundal animat'), t('Oprește-l dacă telefonul se încălzește sau are bateria pe terminate.')) }}
   </section>
   <section>

@@ -5,15 +5,23 @@
 {% block body %}
 {{ page_bar(t('Intră într-o cameră'), url_for('main.index')) }}
 <main class="setup">
+  {% if host %}
+  <div class="lobby-head">
+    <p class="lead">{{ t('Ești invitat în camera lui') }}</p>
+    <p class="big-name">{{ host }}</p>
+  </div>
+  {% else %}
   <section>
+    {% if expired %}<p class="muted">{{ t('Linkul nu mai este valabil. Alege o cameră din listă sau cere un link nou.') }}</p>{% endif %}
     <h2>{{ t('Camere deschise') }}</h2>
     <div class="room-list" id="rooms"></div>
   </section>
+  {% endif %}
   <form id="join-form" class="fields" autocomplete="off">
     <label>{{ t('Numele tău') }}<input id="my-name" value="{{ name }}" maxlength="16" autocapitalize="words" required></label>
-    {{ password_field() }}
-    <button class="btn btn-primary btn-xl" disabled>{{ t('Intră') }}</button>
+    {% if not host %}{{ password_field() }}{% endif %}
+    <button class="btn btn-primary btn-xl"{{ '' if host else ' disabled' }}>{{ t('Intră') }}</button>
   </form>
 </main>
-<script type="application/json" id="rooms-data">{{ {'rooms': open_rooms, 'chosen': code}|tojson }}</script>
+<script type="application/json" id="rooms-data">{{ {'rooms': open_rooms, 'chosen': code, 'invite': invite}|tojson }}</script>
 {% endblock %}

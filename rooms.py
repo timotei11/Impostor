@@ -22,6 +22,7 @@ def create(sid, name, password, prefs):
     return {
         "code": secrets.token_urlsafe(9),  # identificator intern, nu se afișează
         "owner": sid,
+        "invite": secrets.token_urlsafe(12),  # din link: ține loc de parolă
         # Necriptată, fiindcă cei din cameră o pot revedea. Camera se șterge în câteva ore.
         "password": password.strip(),
         "members": [{"sid": sid, "name": logic.clean_name(name)}],
@@ -33,17 +34,20 @@ def create(sid, name, password, prefs):
     }
 
 
-def join(room, sid, name, password):
-    """Ridică GameError dacă nu se poate intra. Încercările greșite se numără."""
+def is_invited(room, invite):
+    known = room.get("invite")
+    return bool(known) and isinstance(invite, str) and hmac.compare_digest(known.encode(), invite.encode())
+
+
+def join(room, sid, name, password, invite=None):
+    """Ridică GameError dacă nu se poate intra. Încercările greșite se numără.
+
+    Cine vine din linkul trimis din cameră (`invite`) nu mai are nevoie de parolă.
+    """
     if member_index(room, sid) is not None:
         return
-    now = time.time()
-    room["fails"] = [at for at in room["fails"] if now - at < 60]
-    if len(room["fails"]) >= MAX_FAILS_PER_MINUTE:
-        raise GameError("Prea multe parole greșite. Încearcă din nou peste un minut.")
-    if not isinstance(password, str) or not hmac.compare_digest(room["password"].encode(), password.strip().encode()):
-        room["fails"].append(now)
-        raise GameError("Parola nu este corectă.")
+    if not is_invited(room, invite):
+        _check_password(room, password)
     if room["game"]:
         raise GameError("Partida a început deja. Poți intra când gazda se întoarce în cameră.")
     if len(room["members"]) >= logic.MAX_PLAYERS:
@@ -53,6 +57,16 @@ def join(room, sid, name, password):
         raise GameError("Numele „{name}” este luat. Alege altul.", name=name)
     room["members"].append({"sid": sid, "name": name})
     room["rev"] += 1
+
+
+def _check_password(room, password):
+    now = time.time()
+    room["fails"] = [at for at in room["fails"] if now - at < 60]
+    if len(room["fails"]) >= MAX_FAILS_PER_MINUTE:
+        raise GameError("Prea multe parole greșite. Încearcă din nou peste un minut.")
+    if not isinstance(password, str) or not hmac.compare_digest(room["password"].encode(), password.strip().encode()):
+        room["fails"].append(now)
+        raise GameError("Parola nu este corectă.")
 
 
 def member_index(room, sid):

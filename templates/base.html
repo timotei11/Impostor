@@ -16,6 +16,7 @@
   <link rel="preload" href="{{ url_for('static', filename='fonts/sofia-sans-extra-condensed-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="{{ asset('css/style.css') }}">
   {% if translations %}<script type="application/json" id="translations">{{ translations|tojson }}</script>{% endif %}
+  <script src="{{ asset('js/sound.js') }}" defer></script>
   <script src="{{ asset('js/game.js') }}" defer></script>
 </head>
 <body data-page="{% block page %}{% endblock %}">

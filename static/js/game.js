@@ -42,60 +42,47 @@ function fit(el, max, min = 24, box = null) {
 }
 const nameSize = () => (innerHeight < 620 ? 52 : 68);
 
+/* --- Schimbarea ecranelor, fără reîncărcarea paginii ---
+   Serverul trimite pagini obișnuite; de aici se înlocuiește doar conținutul, ca
+   muzica să continue. Tot ce ține de un ecran se oprește când se schimbă. */
+let page = new AbortController();
+let going = null;
+const on = (target, type, handler) => target.addEventListener(type, handler, { signal: page.signal });
+function every(ms, task) {
+  const id = setInterval(task, ms);
+  page.signal.addEventListener("abort", () => clearInterval(id));
+}
+async function go(url, { push = false } = {}) {
+  const target = new URL(url, location.href).href;
+  if (going === target) return;
+  going = target;
+  try {
+    const response = await fetch(target, { cache: "no-store" });
+    const next = new DOMParser().parseFromString(await response.text(), "text/html");
+    if (going !== target) return; // între timp s-a cerut alt ecran
+    const app = next.querySelector(".app");
+    if (!app) throw new Error("pagină necunoscută");
+    page.abort();
+    page = new AbortController();
+    busy = false;
+    history[push ? "pushState" : "replaceState"](null, "", response.url + new URL(target).hash);
+    document.title = next.title;
+    document.body.dataset.page = next.body.dataset.page;
+    $(".app").replaceWith(document.adoptNode(app));
+    scrollTo(0, 0);
+    startPage();
+  } catch {
+    location.href = target; // fără conexiune sau răspuns neașteptat: încărcare obișnuită
+  } finally {
+    if (going === target) going = null;
+  }
+}
+
 /* --- Preferințe de pe telefon --- */
 const device = {
   get(key) { try { return localStorage.getItem(`impostor.${key}`) !== "off"; } catch { return true; } },
   set(key, on) { try { localStorage.setItem(`impostor.${key}`, on ? "on" : "off"); } catch { /* mod privat */ } },
 };
-
-/* --- Sunete sintetizate, fără fișiere audio --- */
-let audio;
-function note(frequency, start, length, type = "sine", volume = 0.12, slideTo = null) {
-  const at = audio.currentTime + start;
-  const osc = audio.createOscillator();
-  const gain = audio.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(frequency, at);
-  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, at + length);
-  gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(volume, at + 0.012);
-  gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
-  osc.connect(gain).connect(audio.destination);
-  osc.start(at);
-  osc.stop(at + length + 0.05);
-}
-const SOUNDS = {
-  tap: () => note(520, 0, 0.07, "triangle", 0.07),
-  reveal: () => { note(196, 0, 0.35, "triangle", 0.12, 392); note(587, 0.16, 0.4); },
-  hide: () => note(392, 0, 0.22, "triangle", 0.1, 165),
-  tick: () => note(980, 0, 0.05, "square", 0.025),
-  timeout: () => { note(220, 0, 0.3, "sawtooth", 0.07); note(165, 0.25, 0.5, "sawtooth", 0.07); },
-  group: () => [523, 659, 784, 1047].forEach((f, i) => note(f, i * 0.11, 0.4, "triangle")),
-  impostors: () => [330, 311, 233, 156].forEach((f, i) => note(f, i * 0.16, 0.5, "sawtooth", 0.06)),
-};
-function play(name) {
-  if (!device.get("sound")) return;
-  try {
-    audio ??= new (window.AudioContext || window.webkitAudioContext)();
-    if (audio.state === "suspended") audio.resume();
-    SOUNDS[name]();
-  } catch { /* fără suport audio */ }
-}
-const buzz = (pattern) => { if (device.get("vibrate")) navigator.vibrate?.(pattern); };
-
-function setupSoundButtons() {
-  const paint = () => $$("[data-sound]").forEach((button) => {
-    const on = device.get("sound");
-    button.replaceChildren(icon(on ? "volume-2" : "volume-x"));
-    button.setAttribute("aria-label", on ? t("Oprește sunetul") : t("Pornește sunetul"));
-  });
-  $$("[data-sound]").forEach((button) => button.addEventListener("click", () => {
-    device.set("sound", !device.get("sound"));
-    paint();
-    play("tap");
-  }));
-  paint();
-}
 
 /* --- Mesaje și server --- */
 let toastTimer;
@@ -124,7 +111,7 @@ async function post(path, data = {}) {
 }
 
 /* --- Starea partidei --- */
-let state = readJson("state");
+let state = null;
 let render = () => {};  // desenează un pas nou
 let refresh = () => {}; // actualizează ce s-a schimbat la ceilalți, fără să strice ce faci tu
 let busy = false;
@@ -132,29 +119,33 @@ let epoch = 0;          // răspunsurile cerute înainte de ultima acțiune se i
 
 function update(next) {
   const fresh = next.step !== state.step || next.phase !== state.phase;
+  if (next.multi && next.isHost !== state.isHost) sound.scene(1, next.isHost);
   state = next;
-  if (next.page !== document.body.dataset.page) location.replace(next.url);
+  if (next.page !== document.body.dataset.page) go(next.url);
   else if (fresh) render();
   else refresh();
 }
 async function act(name, data = {}) {
   if (busy) return null;
   busy = true;
+  const { signal } = page;
   try {
-    return await post(`action/${name}`, { ...data, step: state.step });
+    const body = await post(`action/${name}`, { ...data, step: state.step });
+    return signal.aborted ? null : body;
   } catch (problem) {
-    if (problem.url) location.replace(problem.url);
+    if (signal.aborted) return null;
+    if (problem.url) go(problem.url);
     else if (problem.state) update(problem.state);
     else toast(problem.error);
     return null;
   } finally {
-    busy = false;
+    if (!signal.aborted) busy = false;
     epoch += 1;
   }
 }
 async function step(name, data) {
   const body = await act(name, data);
-  if (body) { play("tap"); update(body.state); }
+  if (body) update(body.state);
   return Boolean(body);
 }
 
@@ -162,23 +153,30 @@ async function step(name, data) {
 function follow() {
   let timer;
   let failures = 0;
+  const { signal } = page;
   const ask = async () => {
     clearTimeout(timer);
-    if (document.hidden) return;
+    if (document.hidden || signal.aborted) return;
     const asked = epoch;
+    const start = performance.now();
     try {
       const response = await fetch(`${root.dataset.root}/api/room?v=${encodeURIComponent(state.v)}`, { cache: "no-store" });
       const body = await response.json();
-      if (body.gone) { location.replace(body.url); return; }
+      if (signal.aborted) return;
+      if (body.gone) { go(body.url); return; }
       if (body.state && !busy && asked === epoch) update(body.state);
       failures = 0;
     } catch {
+      if (signal.aborted) return;
       failures += 1;
       if (failures === 3) toast(t("Conexiunea e slabă. Încerc din nou."));
     }
-    timer = setTimeout(ask, failures ? 4000 : 1500);
+    // Dacă serverul răspunde greu, telefoanele întreabă mai rar, ca să își revină.
+    const delay = Math.min(5000, Math.max(1500, (performance.now() - start) * 6));
+    timer = setTimeout(ask, failures ? 4000 : delay);
   };
-  document.addEventListener("visibilitychange", ask);
+  on(document, "visibilitychange", ask);
+  signal.addEventListener("abort", () => clearTimeout(timer));
   timer = setTimeout(ask, 1500);
 }
 
@@ -204,12 +202,12 @@ function setupGameChrome() {
   $("#quit-no").addEventListener("click", () => dialog.close());
   dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
   $("#quit-yes").addEventListener("click", async () => {
-    try { location.replace((await post("quit")).url); } catch (problem) { toast(problem.error); }
+    try { go((await post("quit")).url); } catch (problem) { toast(problem.error); }
   });
   // Ecranul rămâne aprins cât timp grupul discută.
   const keepAwake = () => { if (!document.hidden) navigator.wakeLock?.request("screen").catch(() => {}); };
   keepAwake();
-  document.addEventListener("visibilitychange", keepAwake);
+  on(document, "visibilitychange", keepAwake);
   if (state.multi) { setupPeek(); follow(); }
 }
 
@@ -245,8 +243,9 @@ function holdable(el, { enabled = () => true, reveal, cover }) {
     if (event.key === " " || event.key === "Enter") { event.preventDefault(); press(); }
   });
   el.addEventListener("keyup", release);
-  document.addEventListener("visibilitychange", () => { if (document.hidden) release(); });
-  addEventListener("pagehide", release);
+  on(document, "visibilitychange", () => { if (document.hidden) release(); });
+  on(window, "pagehide", release);
+  page.signal.addEventListener("abort", release);
 }
 
 function setupPeek() {
@@ -278,7 +277,7 @@ const PAGES = {
       odd = next;
     };
     setTimeout(swap, 500);
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(swap, 4200);
+    if (!matchMedia("(prefers-reduced-motion: reduce)").matches) every(4200, swap);
   },
 
   setup() {
@@ -289,7 +288,11 @@ const PAGES = {
     const most = () => (multi ? 3 : rules.maxImpostors[names.length]);
     let impostors = prefs.impostors;
     let rounds = prefs.rounds;
-    let saveTimer;
+    let saveTimer = null;
+    const save = () => { saveTimer = null; post("prefs", collect()).catch(() => {}); };
+    page.signal.addEventListener("abort", () => { // ultima schimbare nu se pierde la ieșire
+      if (saveTimer !== null) { clearTimeout(saveTimer); save(); }
+    });
 
     const defaultName = () => {
       const taken = new Set(names.map((name) => name.trim().toLowerCase()));
@@ -318,7 +321,7 @@ const PAGES = {
     const changed = () => {
       paint();
       clearTimeout(saveTimer);
-      if (!multi && !problem()) saveTimer = setTimeout(() => post("prefs", collect()).catch(() => {}), 500);
+      saveTimer = !multi && !problem() ? setTimeout(save, 500) : null;
     };
 
     function drawPlayers() {
@@ -387,13 +390,13 @@ const PAGES = {
     $("#start").addEventListener("click", async (event) => {
       const button = event.currentTarget;
       clearTimeout(saveTimer);
+      saveTimer = null;
       button.disabled = true;
-      play("tap");
       try {
-        if (editing) { await post("prefs", collect()); location.replace(lobby); }
+        if (editing) { await post("prefs", collect()); go(lobby); }
         else if (multi) {
-          location.replace((await post("room/create", { ...collect(), name: $("#my-name").value, password: $("#password").value })).url);
-        } else location.replace((await post("start", collect())).state.url);
+          go((await post("room/create", { ...collect(), name: $("#my-name").value, password: $("#password").value })).url);
+        } else go((await post("start", collect())).state.url);
       } catch (error) { toast(error.error); button.disabled = false; }
     });
     paint();
@@ -402,9 +405,10 @@ const PAGES = {
   join() {
     const box = $("#rooms");
     const button = $("#join-form .btn");
-    let { rooms, chosen } = readJson("rooms-data");
+    let { rooms, chosen, invite } = readJson("rooms-data");
     let sending = false;
     const draw = () => {
+      if (invite) { button.disabled = sending; return; } // vine din link: camera e deja aleasă
       const open = rooms.filter((room) => !room.playing);
       if (!open.some((room) => room.code === chosen)) chosen = open.length === 1 ? open[0].code : "";
       button.disabled = sending || !chosen;
@@ -416,27 +420,26 @@ const PAGES = {
         card.addEventListener("click", () => {
           chosen = room.code;
           draw();
-          play("tap");
           ($("#my-name").value ? $("#password") : $("#my-name")).focus();
         });
         return card;
       }) : [h("p", { className: "muted", textContent: t("Nicio cameră deschisă acum. Când cineva creează una, apare aici.") })]));
     };
     draw();
-    setInterval(async () => {
-      if (document.hidden) return;
+    every(3000, async () => {
+      if (document.hidden || invite) return;
       try {
         const next = (await (await fetch(`${root.dataset.root}/api/rooms`, { cache: "no-store" })).json()).rooms;
         // Lista nu se redesenează degeaba, ca să nu dispară butonul de sub deget.
         if (JSON.stringify(next) !== JSON.stringify(rooms)) { rooms = next; draw(); }
       } catch { /* încercăm data viitoare */ }
-    }, 3000);
+    });
     $("#join-form").addEventListener("submit", async (event) => {
       event.preventDefault();
       sending = true;
       draw();
       try {
-        location.replace((await post("room/join", { code: chosen, name: $("#my-name").value, password: $("#password").value })).url);
+        go((await post("room/join", { code: chosen, invite, name: $("#my-name").value, password: $("#password")?.value })).url);
       } catch (problem) { toast(problem.error); sending = false; draw(); }
     });
   },
@@ -486,11 +489,10 @@ const PAGES = {
     render = refresh;
     start.addEventListener("click", () => step("start"));
     $("#share").addEventListener("click", async () => {
-      const url = `${location.origin}${root.dataset.root}/join/${state.code}`;
+      const url = location.origin + state.invite;
       try {
         if (navigator.share) await navigator.share({ title: "IMPOSTOR", text: t("Intră în camera lui {name}", { name: hostName() }), url });
-        else if (navigator.clipboard) { await navigator.clipboard.writeText(url); toast(t("Link copiat")); }
-        else toast(url);
+        else { await copy(url); toast(t("Link copiat. Cine îl deschide intră fără parolă.")); }
       } catch { /* s-a răzgândit */ }
     });
     render();
@@ -507,24 +509,37 @@ const PAGES = {
     }
     save.addEventListener("click", async () => {
       save.disabled = true;
-      try { await post("prefs", { categories: picked() }); location.href = save.dataset.back; }
+      try { await post("prefs", { categories: picked() }); go(save.dataset.back); }
       catch (problem) { toast(problem.error); save.disabled = false; }
     });
     paint();
   },
 
   settings() {
-    for (const key of ["sound", "vibrate", "motion"]) {
-      const input = $(`#set-${key}`);
-      input.checked = device.get(key);
-      input.addEventListener("change", () => {
-        device.set(key, input.checked);
-        if (key === "sound") play("reveal");
-        if (key === "vibrate") buzz(40);
-        if (key === "motion") crowd();
-      });
+    for (const key of ["music", "effects", "vibrate"]) {
+      const toggle = $(`#set-${key}`);
+      const slider = $(`#level-${key}`);
+      const paint = () => {
+        slider.disabled = !toggle.checked;
+        slider.style.setProperty("--fill", `${slider.value}%`);
+      };
+      const sample = () => {
+        if (key === "effects") sound.play("turn");
+        if (key === "vibrate") sound.buzz([60, 60, 60]);
+      };
+      toggle.checked = sound.enabled[key];
+      slider.value = sound.levels[key];
+      toggle.addEventListener("change", () => { sound.set(key, { on: toggle.checked }); paint(); sample(); });
+      slider.addEventListener("input", () => { sound.set(key, { level: Number(slider.value) }); paint(); });
+      slider.addEventListener("change", sample);
+      paint();
     }
-    $("#vibrate-row").hidden = !navigator.vibrate;
+    // Pe iPhone, puterea vibrației este fixă.
+    $("#level-vibrate").hidden = $("#vibrate-android").hidden = !sound.canVibrate;
+    $("#vibrate-iphone").hidden = sound.canVibrate;
+    const motion = $("#set-motion");
+    motion.checked = device.get("motion");
+    motion.addEventListener("change", () => { device.set("motion", motion.checked); crowd(); });
   },
 
   stats() {
@@ -533,7 +548,7 @@ const PAGES = {
     $("#reset-stats").addEventListener("click", () => dialog.showModal());
     $("#reset-no").addEventListener("click", () => dialog.close());
     $("#reset-yes").addEventListener("click", async () => {
-      try { await post("stats/reset"); location.reload(); } catch (problem) { toast(problem.error); }
+      try { await post("stats/reset"); go(location.href); } catch (problem) { toast(problem.error); }
     });
   },
 
@@ -543,6 +558,7 @@ const PAGES = {
     const button = $("#main-action");
     const turn = $("#turn");
     let moving = false;
+    const { signal } = page;
 
     const odd = Math.floor(Math.random() * 25);
     $("#card-grid").append(...Array.from({ length: 25 }, (_, i) => h("i", { className: i === odd ? "odd" : "" })));
@@ -563,8 +579,8 @@ const PAGES = {
         fit(big, impostor ? 72 : 92, 24, front);
         card.classList.add("open");
         button.disabled = false;
-        play("reveal");
-        buzz(25);
+        sound.play("reveal"); // la fel pentru toți, ca să nu se audă cine e impostorul
+        sound.buzz(25);
       },
       cover() { front.replaceChildren(); card.classList.remove("open"); },
     });
@@ -597,9 +613,10 @@ const PAGES = {
       moving = true;
       const body = await act("hide");
       if (body) {
-        play("hide");
+        sound.play("hide");
         turn.classList.add("out");
         await wait(260);
+        if (signal.aborted) return;
         update(body.state);
         if (body.state.page !== "reveal") return;
         turn.classList.replace("out", "in");
@@ -616,6 +633,7 @@ const PAGES = {
     const clock = $("#clock");
     const ring = $("#clock-ring");
     let ticker;
+    page.signal.addEventListener("abort", () => clearInterval(ticker));
 
     function startClock() {
       clearInterval(ticker);
@@ -632,10 +650,11 @@ const PAGES = {
         clock.classList.toggle("low", seconds <= 3);
         $("#clock-text").textContent = seconds;
         $("#clock-note").textContent = seconds ? t("secunde") : t("Timpul a expirat");
-        if (shown !== null && seconds <= 3 && seconds > 0) play("tick");
+        if (shown !== null && seconds <= 3 && seconds > 0) sound.play("tick");
         if (!seconds) {
           clearInterval(ticker);
-          if (shown !== null) { play("timeout"); buzz([120, 80, 120]); }
+          if (shown !== null) { sound.play("timeout"); sound.buzz([120, 80, 120]); }
+          
         }
         shown = seconds;
       };
@@ -677,7 +696,8 @@ const PAGES = {
         $("#name").textContent = mine ? t("E rândul tău") : nameOf(current);
         $("#ask").textContent = mine ? t("Spune un indiciu") : t("spune un indiciu");
         fit($("#name"), nameSize());
-        if (mine) { play("reveal"); buzz([40, 60, 40]); }
+        if (mine) { sound.play("turn"); sound.buzz([40, 60, 40]); }
+        
         startClock();
       } else {
         const remaining = state.impostorCount - state.caught.length;
@@ -729,7 +749,6 @@ const PAGES = {
           $$("#ballot button").forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
           cast.disabled = false;
           cast.textContent = t("Votez {name}", { name: nameOf(candidate) });
-          play("tap");
         });
         return button;
       }));
@@ -739,6 +758,7 @@ const PAGES = {
       const { tally, ballots, outcome, target, leaders, left } = state.voteResult;
       const verdict = $("#verdict");
       const run = ++counting;
+      const { signal } = page;
       show("outcome");
       next.disabled = true;
       next.textContent = t("Se numără voturile");
@@ -756,7 +776,7 @@ const PAGES = {
           h("small", { textContent: t("Votat de {names}", { names: voters.join(", ") }) }));
       }));
       await wait(1500);
-      if (run !== counting || state.phase !== "vote_result") return;
+      if (signal.aborted || run !== counting || state.phase !== "vote_result") return;
       const name = target === null ? "" : nameOf(target);
       const [title, text, label] = {
         tie: [t("Egalitate"), t("Mai votați o dată, doar între {names}.", { names: leaders.map(nameOf).join(", ") }), t("Votați din nou")],
@@ -769,8 +789,8 @@ const PAGES = {
       verdict.replaceChildren(h("p", { textContent: title }), h("p", { textContent: text }));
       verdict.classList.add("show");
       verdict.classList.toggle("odd", outcome === "caught");
-      buzz(40);
-      play(outcome === "caught" ? "reveal" : "hide");
+      if (leads()) sound.play(outcome === "caught" ? "reveal" : "hide");
+      sound.buzz(40);
       next.textContent = label;
       next.disabled = false;
       $("#outcome .actions").scrollIntoView({ block: "end", behavior: "smooth" });
@@ -863,8 +883,8 @@ const PAGES = {
         h("em", { textContent: points[i] ? `+${points[i]}` : "" }),
         h("b", { textContent: score }))));
       $("#again").textContent = state.last ? t("Joacă din nou") : t("Runda {n}", { n: state.round + 1 });
-      play(winner);
-      buzz([40, 60, 40]);
+      if (leads()) sound.play(winner); // într-o cameră, un singur telefon anunță
+      sound.buzz([40, 60, 40]);
     }
 
     refresh = () => {
@@ -888,7 +908,7 @@ const PAGES = {
       if (!state.last) { step("next-round"); return; }
       if (state.multi) { step("start"); return; }
       button.disabled = true;
-      try { location.replace((await post("start")).state.url); }
+      try { go((await post("start")).state.url); }
       catch (problem) { toast(problem.error); button.disabled = false; }
     });
     render();
@@ -903,7 +923,32 @@ function setStepper(id, value, min, max) {
 }
 function onStep(id, change) {
   $$(`${id} button`).forEach((button) =>
-    button.addEventListener("click", () => { play("tap"); change(Number(button.dataset.step)); }));
+    button.addEventListener("click", () => change(Number(button.dataset.step))));
+}
+async function copy(text) {
+  if (navigator.clipboard) { await navigator.clipboard.writeText(text); return; }
+  // Pe http (joc pornit local), browserul nu oferă navigator.clipboard.
+  const area = h("textarea", { value: text, readOnly: true });
+  area.style.cssText = "position:fixed;top:0;opacity:0;user-select:text;-webkit-user-select:text";
+  document.body.append(area);
+  area.select();
+  document.execCommand("copy");
+  area.remove();
+}
+/* Butonul din colț oprește sau repornește tot sunetul. */
+function setupSoundButtons() {
+  const audible = () => sound.enabled.music || sound.enabled.effects;
+  const paint = () => $$("[data-sound]").forEach((button) => {
+    button.replaceChildren(icon(audible() ? "volume-2" : "volume-x"));
+    button.setAttribute("aria-label", audible() ? t("Oprește sunetul") : t("Pornește sunetul"));
+  });
+  $$("[data-sound]").forEach((button) => button.addEventListener("click", () => {
+    const next = !audible();
+    sound.set("music", { on: next });
+    sound.set("effects", { on: next });
+    paint();
+  }));
+  paint();
 }
 function setupEyes() {
   $$("[data-eye]").forEach((button) => button.addEventListener("click", () => {
@@ -967,12 +1012,35 @@ function crowd() {
 }
 
 /* --- Pornire --- */
+function startPage() {
+  const name = document.body.dataset.page;
+  state = readJson("state");
+  render = refresh = () => {};
+  setupSoundButtons();
+  setupEyes();
+  if (state) setupGameChrome();
+  const tension = name === "voting" ? 2 : ["reveal", "game", "results"].includes(name) ? 1 : 0;
+  sound.scene(tension, !state?.multi || state.isHost);
+  PAGES[name]?.();
+}
+
+document.addEventListener("click", (event) => {
+  const pressed = event.target.closest("button, a, label.row, .mode, .category, .segments label");
+  if (!pressed || pressed.id === "card") return;
+  // Un clic pe o etichetă vine de două ori: și de la câmpul din ea.
+  if (event.target.tagName !== "INPUT") {
+    sound.play("tap");
+    if (pressed.matches(".btn")) sound.buzz(10);
+  }
+  const link = pressed.closest("a[href]");
+  if (!link || link.origin !== location.origin || link.target || event.button || event.metaKey || event.ctrlKey || event.shiftKey) return;
+  event.preventDefault();
+  go(link.href, { push: true });
+});
+addEventListener("popstate", () => go(location.href));
 addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
 crowd();
-setupSoundButtons();
-setupEyes();
-if (state) setupGameChrome();
 // Mărimea textului se calculează după ce s-au încărcat fonturile.
 Promise.race([Promise.all([document.fonts.load('900 60px "Sofia Condensed"', "Aăș"), document.fonts.ready]), wait(1500)])
   .catch(() => {})
-  .then(() => PAGES[document.body.dataset.page]?.());
+  .then(startPage);

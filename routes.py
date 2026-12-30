@@ -77,7 +77,9 @@ def room_view(room, sid, seen):
         host=host,
         isHost=me == host,
         code=room["code"],
-        password=room["password"],  # doar cei din cameră ajung aici
+        # Doar cei din cameră ajung aici.
+        password=room["password"],
+        invite=url_for("main.join", code=room["code"], invite=room["invite"]) if room.get("invite") else url_for("main.join"),
         members=[{"name": m["name"], "online": rooms.is_online(room, seen, i)} for i, m in enumerate(room["members"])],
     )
     if not game:
@@ -154,11 +156,21 @@ def room_setup():
 
 @bp.get("/join")
 @bp.get("/join/<code>")
-def join(code=""):
+@bp.get("/join/<code>/<invite>")
+def join(code="", invite=""):
     state, view = current()
     if view and view["multi"] and code in ("", view["code"]):
         return redirect(view["url"])
-    return render_template("join.html", code=code, name=state["name"], open_rooms=open_rooms())
+    host = None
+    if invite:
+        with db.reading(db_path()) as conn:
+            room = db.load_room(conn, code)
+        if room and rooms.is_invited(room, invite):
+            host = owner_name(room)
+    return render_template(
+        "join.html", code=code, name=state["name"], open_rooms=open_rooms(),
+        invite=invite if host else "", host=host, expired=bool(invite and not host),
+    )
 
 
 @bp.get("/categories")
@@ -350,15 +362,19 @@ def api_reset_stats():
 
 # --- Camere -------------------------------------------------------------------
 
+def owner_name(room):
+    owner = rooms.member_index(room, room["owner"])
+    return room["members"][owner if owner is not None else 0]["name"]
+
+
 def open_rooms():
     with db.reading(db_path()) as conn:
         found = db.recent_rooms(conn, rooms.LISTED_SECONDS)
     listed = []
     for room in found:
-        owner = rooms.member_index(room, room["owner"])
         listed.append({
             "code": room["code"],
-            "owner": room["members"][owner if owner is not None else 0]["name"],
+            "owner": owner_name(room),
             "players": sum(1 for m in room["members"] if m["sid"]),
             "playing": room["game"] is not None,
         })
@@ -400,7 +416,7 @@ def api_room_join():
         if not room:
             raise GameError("Camera nu mai există. Alege alta din listă.")
         try:
-            rooms.join(room, sid, data.get("name"), data.get("password"))
+            rooms.join(room, sid, data.get("name"), data.get("password"), data.get("invite"))
         except GameError as problem:
             error = problem  # parolele greșite trebuie să rămână numărate
         else:

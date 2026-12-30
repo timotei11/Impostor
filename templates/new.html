@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, page_bar with context %}
+{% block title %}{{ t('Partidă nouă') }} | IMPOSTOR{% endblock %}
+{% block page %}new{% endblock %}
+{% block body %}
+{{ page_bar(t('Partidă nouă'), url_for('main.index')) }}
+<main class="choices">
+  <h2 class="big-name">{{ t('Cum jucați?') }}</h2>
+  <a class="choice" href="{{ url_for('main.setup') }}">
+    {{ icon('smartphone') }}
+    <strong>{{ t('Pe un singur telefon') }}</strong>
+    <span>{{ t('Îl dați din mână în mână. Indiciile le spuneți între voi.') }}</span>
+  </a>
+  <a class="choice" href="{{ url_for('main.room_setup') }}">
+    {{ icon('users-round') }}
+    <strong>{{ t('Fiecare pe telefonul lui') }}</strong>
+    <span>{{ t('Creezi o cameră cu parolă, iar ceilalți intră în ea.') }}</span>
+  </a>
+  <a class="btn btn-ghost" href="{{ url_for('main.join') }}">{{ t('Am deja o cameră în care să intru') }}</a>
+</main>
+{% endblock %}

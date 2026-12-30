@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, page_bar, password_field with context %}
+{% block title %}{{ t('Intră într-o cameră') }} | IMPOSTOR{% endblock %}
+{% block page %}join{% endblock %}
+{% block body %}
+{{ page_bar(t('Intră într-o cameră'), url_for('main.index')) }}
+<main class="setup">
+  <section>
+    <h2>{{ t('Camere deschise') }}</h2>
+    <div class="room-list" id="rooms"></div>
+  </section>
+  <form id="join-form" class="fields" autocomplete="off">
+    <label>{{ t('Numele tău') }}<input id="my-name" value="{{ name }}" maxlength="16" autocapitalize="words" required></label>
+    {{ password_field() }}
+    <button class="btn btn-primary btn-xl" disabled>{{ t('Intră') }}</button>
+  </form>
+</main>
+<script type="application/json" id="rooms-data">{{ {'rooms': open_rooms, 'chosen': code}|tojson }}</script>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "game_base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block page %}results{% endblock %}
+{% block stage %}
+<section class="phase" id="guess" hidden>
+  <div class="turn-head">
+    <p class="lead" id="guess-lead"></p>
+    <p class="big-name">{{ t('Ultima șansă') }}</p>
+    <p class="hint-line" id="guess-own"></p>
+  </div>
+  <p class="waiting" id="guess-wait" hidden></p>
+  <form class="guess-form" id="guess-form" autocomplete="off">
+    <label for="guess-input">{{ t('Care era cuvântul grupului?') }}</label>
+    <input id="guess-input" maxlength="40" autocapitalize="sentences" autocorrect="off" spellcheck="false" enterkeyhint="done">
+    <button class="btn btn-primary btn-xl">{{ t('Ghicește') }}</button>
+    <button class="btn btn-ghost" type="button" id="skip-guess">{{ t('Nu știu') }}</button>
+  </form>
+  <button class="btn btn-ghost" type="button" id="skip-guess-host" hidden>{{ t('Treci peste ultima șansă') }}</button>
+</section>
+<section class="phase" id="result" hidden>
+  <div class="winner" id="winner"></div>
+  <dl class="words" id="words"></dl>
+  <div class="scores">
+    <h2 id="scores-title"></h2>
+    <ol id="scores"></ol>
+  </div>
+  <div class="actions" id="result-actions">
+    <p class="waiting" id="waiting"></p>
+    <button class="btn btn-primary btn-xl" id="again"></button>
+    <div class="action-pair" id="result-more">
+      <a class="btn btn-ghost" id="change" href="{{ url_for('main.categories') }}">{{ t('Schimbă categoriile') }}</a>
+      {% if state.multi %}<button class="btn btn-ghost" id="to-lobby">{{ t('Înapoi în cameră') }}</button>
+      {% else %}<a class="btn btn-ghost" href="{{ url_for('main.setup') }}">{{ t('Setări partidă') }}</a>{% endif %}
+    </div>
+  </div>
+</section>
+{% endblock %}

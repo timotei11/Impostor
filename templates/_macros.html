@@ -1,0 +1,49 @@
+{% macro icon(name, cls="") -%}
+<svg class="icon {{ cls }}" aria-hidden="true"><use href="{{ asset('images/icons.svg') }}#{{ name }}"></use></svg>
+{%- endmacro %}
+
+{% macro page_bar(title, back) %}
+<header class="bar">
+  <a class="icon-btn" href="{{ back }}" aria-label="{{ t('Înapoi') }}">{{ icon('chevron-left') }}</a>
+  <h1 class="bar-title">{{ title }}</h1>
+</header>
+{% endmacro %}
+
+{% macro stepper(id, label, value) %}
+<div class="stepper" id="{{ id }}" role="group" aria-label="{{ label }}">
+  <button type="button" data-step="-1" aria-label="{{ t('Mai puțin') }}">{{ icon('minus') }}</button>
+  <output>{{ value }}</output>
+  <button type="button" data-step="1" aria-label="{{ t('Mai mult') }}">{{ icon('plus') }}</button>
+</div>
+{% endmacro %}
+
+{% macro password_field(note="") %}
+<div class="field">
+  <label for="password">{{ t('Parola camerei') }}</label>
+  <div class="password">
+    <input id="password" type="password" maxlength="30" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <button type="button" data-eye="password" aria-label="{{ t('Arată parola') }}">{{ icon('eye') }}</button>
+  </div>
+  {% if note %}<small>{{ note }}</small>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro switch(id, title, text, checked=False) %}
+<label class="row">
+  <span class="row-text"><strong>{{ title }}</strong><small>{{ text }}</small></span>
+  <input class="switch" type="checkbox" role="switch" id="{{ id }}" {{ 'checked' if checked }}>
+</label>
+{% endmacro %}
+
+{% macro category_picker(categories, selected) %}
+<div class="categories" id="categories">
+  {% for c in categories %}
+  <label class="category">
+    <input type="checkbox" value="{{ c.id }}" {{ 'checked' if c.id in selected }}>
+    {{ icon(c.icon) }}
+    <span class="category-name">{{ c.name }}</span>
+    <small>{{ t('{n} perechi', n=c.count) }}</small>
+  </label>
+  {% endfor %}
+</div>
+{% endmacro %}

@@ -1,0 +1,34 @@
+{% extends "game_base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block page %}voting{% endblock %}
+{% block stage %}
+<section class="phase" id="vote" hidden>
+  <div class="pips" id="pips" aria-hidden="true"></div>
+  <div class="turn-head">
+    <p class="voter" id="voter" aria-live="polite"></p>
+    <p class="ask ask-xl" id="vote-ask"></p>
+    <p class="lead" id="vote-note"></p>
+  </div>
+  <div class="ballot" id="ballot"></div>
+  <ol class="queue" id="missing"></ol>
+  <div class="actions">
+    <button class="btn btn-primary btn-xl" id="cast" disabled></button>
+    <button class="btn btn-ghost" id="force" hidden>{{ t('Închide votul acum') }}</button>
+  </div>
+</section>
+<section class="phase" id="ready" hidden>
+  <div class="turn-head center">
+    <p class="big-name">{{ t('Toți au votat') }}</p>
+    <p class="lead" id="ready-text"></p>
+  </div>
+  <div class="actions"><button class="btn btn-primary btn-xl" id="show-votes">{{ t('Dezvăluie voturile') }}</button></div>
+</section>
+<section class="phase" id="outcome" hidden>
+  <ol class="tally" id="tally"></ol>
+  <div class="verdict" id="verdict" aria-live="polite"></div>
+  <div class="actions">
+    <p class="waiting" id="waiting"></p>
+    <button class="btn btn-primary btn-xl" id="continue"></button>
+  </div>
+</section>
+{% endblock %}

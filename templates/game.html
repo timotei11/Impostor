@@ -1,0 +1,36 @@
+{% extends "game_base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block page %}game{% endblock %}
+{% block stage %}
+<section class="phase" id="clues" hidden>
+  <div class="turn-head">
+    <p class="lead" id="turn-lead"></p>
+    <p class="big-name" id="name" aria-live="polite"></p>
+    <p class="ask" id="ask"></p>
+    <p class="category-line" data-category></p>
+  </div>
+  <div class="clock" id="clock" hidden>
+    <svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"></circle><circle cx="60" cy="60" r="54" id="clock-ring"></circle></svg>
+    <span id="clock-text"></span>
+    <small id="clock-note"></small>
+  </div>
+  <ol class="queue" id="queue"></ol>
+  <div class="actions">
+    <button class="btn btn-primary btn-xl" id="next" hidden></button>
+    <button class="btn btn-ghost" id="skip" hidden></button>
+  </div>
+</section>
+<section class="phase" id="discuss" hidden>
+  <div class="turn-head">
+    <p class="ask ask-xl" id="discuss-title"></p>
+    <p class="lead" id="discuss-text"></p>
+    <p class="category-line" data-category></p>
+  </div>
+  <ol class="queue" id="discuss-players"></ol>
+  <div class="actions">
+    <p class="waiting" id="waiting" aria-live="polite"></p>
+    <button class="btn btn-primary btn-xl" id="start-vote">{{ t('Începeți votul') }}</button>
+    <button class="btn btn-ghost" id="more-clues">{{ t('Încă un tur de indicii') }}</button>
+  </div>
+</section>
+{% endblock %}

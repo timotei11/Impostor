@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, page_bar, category_picker with context %}
+{% block title %}{{ t('Categorii') }} | IMPOSTOR{% endblock %}
+{% block page %}categories{% endblock %}
+{% block body %}
+{{ page_bar(t('Categorii'), back) }}
+<main class="setup">
+  <section>
+    <div class="section-head">
+      <p class="muted">{{ t('Cuvintele se trag la sorți din categoriile alese.') }}</p>
+      <button type="button" class="text-btn" id="toggle-all"></button>
+    </div>
+    {{ category_picker(categories, prefs.categories) }}
+  </section>
+</main>
+<footer class="dock">
+  <p class="dock-note" id="summary" aria-live="polite"></p>
+  <button class="btn btn-primary btn-xl" id="save" data-back="{{ back }}">{{ t('Salvează') }}</button>
+</footer>
+{% endblock %}

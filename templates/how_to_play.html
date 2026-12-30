@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, page_bar with context %}
+{% block title %}{{ t('Cum se joacă') }} | IMPOSTOR{% endblock %}
+{% block page %}how{% endblock %}
+{% block body %}
+{{ page_bar(t('Cum se joacă'), url_for('main.index')) }}
+<main class="setup">
+  <ol class="steps">
+    <li><h2>{{ t('Vezi cuvântul în secret') }}</h2><p>{{ t('Toți primesc același cuvânt, mai puțin impostorul. Ții apăsat pe card ca să-l vezi, iar când ridici degetul se ascunde.') }}</p>
+      <div class="sample"><span>Pizza</span><span>Pizza</span><span class="odd">Burger</span><span>Pizza</span></div></li>
+    <li><h2>{{ t('Spune un indiciu') }}</h2><p>{{ t('Pe rând, fiecare spune un indiciu despre cuvântul lui, fără să îl rostească. Prea clar, și îl ajuți pe impostor. Prea vag, și pari chiar tu impostorul.') }}</p></li>
+    <li><h2>{{ t('Discutați și votați') }}</h2><p>{{ t('Fiecare votează în secret pe cine suspectează. La egalitate se votează din nou, doar între cei suspectați. Dacă e tot egalitate, câștigă impostorul.') }}</p></li>
+    <li><h2>{{ t('Aflați adevărul') }}</h2><p>{{ t('Dacă grupul greșește omul, câștigă impostorul. Dacă îl prinde, impostorul mai are o șansă: să ghicească cuvântul grupului.') }}</p></li>
+  </ol>
+  <section>
+    <h2>{{ t('Un telefon sau mai multe') }}</h2>
+    <p class="muted">{{ t('Pe un singur telefon, îl dați din mână în mână pentru cuvânt și pentru vot, iar indiciile le spuneți între voi.') }}</p>
+    <p class="muted">{{ t('Cu fiecare pe telefonul lui, cineva creează o cameră cu parolă, iar ceilalți intră în ea. Telefonul îți arată când e rândul tău și apoi votați toți deodată.') }}</p>
+  </section>
+  <section>
+    <h2>{{ t('Punctaj') }}</h2>
+    <div class="row"><span class="row-text">{{ t('Grupul câștigă runda') }}</span><b>{{ t('1 punct fiecare') }}</b></div>
+    <div class="row"><span class="row-text">{{ t('Impostorul câștigă runda') }}</span><b>{{ t('2 puncte') }}</b></div>
+  </section>
+  <section>
+    <h2>{{ t('Cu mai mulți impostori') }}</h2>
+    <p class="muted">{{ t('Trebuie prinși toți. După fiecare impostor prins discutați și votați din nou, fără el. Un singur vot greșit și impostorii câștigă.') }}</p>
+  </section>
+</main>
+<footer class="dock"><a class="btn btn-primary btn-xl" href="{{ url_for('main.new') }}">{{ t('Joacă') }}</a></footer>
+{% endblock %}

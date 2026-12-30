@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, page_bar, switch with context %}
+{% block title %}{{ t('Setări') }} | IMPOSTOR{% endblock %}
+{% block page %}settings{% endblock %}
+{% block body %}
+{{ page_bar(t('Setări'), url_for('main.index')) }}
+<main class="setup">
+  <section>
+    {{ switch('set-sound', t('Sunete'), t('Efecte scurte la dezvăluire, vot și final.')) }}
+    <div id="vibrate-row">{{ switch('set-vibrate', t('Vibrații'), t('La dezvăluirea cuvântului și când expiră timpul.')) }}</div>
+    {{ switch('set-motion', t('Fundal animat'), t('Oprește-l dacă telefonul se încălzește sau are bateria pe terminate.')) }}
+  </section>
+  <section>
+    <h2>{{ t('Pe ecranul principal') }}</h2>
+    <p class="muted">{{ t('Pe iPhone: deschide în Safari, apasă Partajează, apoi „Adaugă pe ecranul principal”. Pe Android: meniul Chrome, apoi „Adaugă pe ecranul de pornire”. Jocul se deschide apoi pe tot ecranul, ca o aplicație.') }}</p>
+  </section>
+  <section>
+    <h2>{{ t('Statistici') }}</h2>
+    <a class="btn btn-ghost" href="{{ url_for('main.stats') }}">{{ t('Vezi statisticile') }}</a>
+  </section>
+</main>
+{% endblock %}

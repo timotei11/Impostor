@@ -1,0 +1,22 @@
+{% extends "game_base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block page %}lobby{% endblock %}
+{% block stage %}
+<div class="lobby-head">
+  <p class="lead">{{ t('Camera lui') }}</p>
+  <p class="big-name" id="lobby-owner"></p>
+  <div class="room-password">
+    <span>{{ t('Parola') }}</span><b id="room-password"></b>
+    <button type="button" id="show-password"></button>
+  </div>
+  <button class="text-btn share" id="share" type="button">{{ icon('share-2') }}{{ t('Trimite linkul camerei') }}</button>
+</div>
+<div class="section-head"><h2 id="member-count"></h2></div>
+<ol class="members" id="members"></ol>
+<p class="hint-line" id="room-rules"></p>
+<div class="actions">
+  <p class="waiting" id="waiting" aria-live="polite"></p>
+  <button class="btn btn-primary btn-xl" id="start" hidden>{{ t('Începe jocul') }}</button>
+  <a class="btn btn-ghost" id="edit" href="{{ url_for('main.room_setup') }}" hidden>{{ t('Schimbă setările') }}</a>
+</div>
+{% endblock %}

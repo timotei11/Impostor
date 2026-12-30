@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, page_bar with context %}
+{% block title %}{{ t('Statistici') }} | IMPOSTOR{% endblock %}
+{% block page %}stats{% endblock %}
+{% block body %}
+{{ page_bar(t('Statistici'), url_for('main.index')) }}
+<main class="setup">
+  {% if totals.rounds %}
+  <section>
+    <div class="duel" style="--group: {{ totals.group_wins }}; --imp: {{ totals.impostor_wins }}">
+      <div><b>{{ totals.group_wins }}</b>{{ t('câștigate de grup') }}</div>
+      <div class="odd"><b>{{ totals.impostor_wins }}</b>{{ t('câștigate de impostori') }}</div>
+      <span class="duel-bar" aria-hidden="true"><i></i><i></i></span>
+    </div>
+    <div class="row"><span class="row-text">{{ t('Partide jucate') }}</span><b>{{ totals.games }}</b></div>
+    <div class="row"><span class="row-text">{{ t('Runde jucate') }}</span><b>{{ totals.rounds }}</b></div>
+  </section>
+  <section>
+    <h2>{{ t('Categorii alese cel mai des') }}</h2>
+    {% for c in top %}
+    <div class="row">{{ icon(c.icon) }}<span class="row-text">{{ c.name }}</span><b>{{ c.games }}</b></div>
+    {% endfor %}
+  </section>
+  <button class="btn btn-ghost" id="reset-stats">{{ t('Șterge statisticile') }}</button>
+  <dialog id="reset-dialog" class="sheet">
+    <h2>{{ t('Ștergi statisticile?') }}</h2>
+    <p>{{ t('Se șterg toate rezultatele de pe acest telefon. Nu se pot recupera.') }}</p>
+    <button class="btn btn-danger" id="reset-yes">{{ t('Șterge statisticile') }}</button>
+    <button class="btn btn-ghost" id="reset-no">{{ t('Păstrează-le') }}</button>
+  </dialog>
+  {% else %}
+  <section class="empty">
+    <h2>{{ t('Încă nicio rundă terminată') }}</h2>
+    <p class="muted">{{ t('După prima rundă vezi aici cine câștigă mai des: grupul sau impostorii.') }}</p>
+    <a class="btn btn-primary btn-xl" href="{{ url_for('main.new') }}">{{ t('Joacă') }}</a>
+  </section>
+  {% endif %}
+</main>
+{% endblock %}

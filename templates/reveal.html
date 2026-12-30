@@ -1,0 +1,29 @@
+{% extends "game_base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block page %}reveal{% endblock %}
+{% block stage %}
+<div class="pips" id="pips" aria-hidden="true"></div>
+<div class="turn" id="turn">
+  <div class="turn-head">
+    <p class="lead" id="pass-text"></p>
+    <p class="big-name" id="name"></p>
+  </div>
+  <div class="card" id="card" role="button" tabindex="0" aria-label="{{ t('Ține apăsat ca să dezvălui cuvântul') }}">
+    <div class="card-inner">
+      <div class="card-back">
+        <div class="card-grid" id="card-grid"></div>
+        <div class="card-press">{{ icon('fingerprint-pattern') }}<span>{{ t('Ține apăsat ca să dezvălui cuvântul') }}</span></div>
+      </div>
+      <div class="card-front">
+        <div class="card-word" id="card-front" aria-live="polite"></div>
+        <p class="card-release">{{ t('Ridică degetul ca să-l ascunzi') }}</p>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="actions">
+  <p class="waiting" id="waiting" aria-live="polite"></p>
+  <button class="btn btn-primary btn-xl" id="main-action" disabled></button>
+  <button class="btn btn-ghost" id="force" hidden>{{ t('Începeți fără să așteptați') }}</button>
+</div>
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, page_bar, stepper, switch, category_picker, password_field with context %}
+{% macro segments(id, options, chosen, zero, unit) %}
+<div class="segments" id="{{ id }}" style="--n: {{ options|length }}">
+  {% for s in options %}
+  <label><input type="radio" name="{{ id }}" value="{{ s }}" {{ 'checked' if chosen == s }}><span>{{ s ~ unit if s else zero }}</span></label>
+  {% endfor %}
+</div>
+{% endmacro %}
+{% set title = t('Setările camerei') if editing else t('Cameră nouă') if multi else t('Partidă nouă') %}
+{% block title %}IMPOSTOR{% endblock %}
+{% block page %}setup{% endblock %}
+{% block body %}
+{{ page_bar(title, url_for('main.lobby') if editing else url_for('main.new')) }}
+<main class="setup">
+  {% if not multi %}
+  <section>
+    <div class="section-head">
+      <h2>{{ t('Jucători') }}</h2>
+      {{ stepper('player-count', t('Număr de jucători'), prefs.players|length) }}
+    </div>
+    <ol class="players" id="players"></ol>
+  </section>
+  {% elif not editing %}
+  <section class="fields">
+    <label>{{ t('Numele tău') }}<input id="my-name" value="{{ name }}" maxlength="{{ rules.maxName }}" autocomplete="off" autocapitalize="words">
+      <small>{{ t('Camera apare pe site cu numele tău.') }}</small></label>
+    {{ password_field(t('Cel puțin 3 caractere. O spui celor care vor să intre, așa că nu folosi una personală.')) }}
+  </section>
+  {% endif %}
+
+  <section>
+    <h2>{{ t('Mod de joc') }}</h2>
+    <div class="modes" id="modes">
+      {% for id, name, text in [
+        ('classic', 'Classic', t('Un singur impostor, cu un cuvânt diferit, dar apropiat.')),
+        ('custom', 'Custom', t('Alegi tu câți impostori sunt. Toți primesc același cuvânt diferit.')),
+        ('mystery', 'Mystery', t('Impostorii nu primesc niciun cuvânt și trebuie să improvizeze.')),
+      ] %}
+      <label class="mode">
+        <input type="radio" name="mode" value="{{ id }}" {{ 'checked' if prefs.mode == id }}>
+        <span class="mode-name">{{ name }}{% if id == 'classic' %}<em>{{ t('Recomandat') }}</em>{% endif %}</span>
+        <span class="mode-text">{{ text }}</span>
+      </label>
+      {% endfor %}
+    </div>
+    <div class="row" id="impostor-row">
+      <span class="row-text"><strong>{{ t('Impostori') }}</strong><small id="impostor-note"></small></span>
+      {{ stepper('impostor-count', t('Număr de impostori'), prefs.impostors) }}
+    </div>
+    <div id="role-row">{{ switch('show-role', t('Impostorul știe cine este'), t('Pornit: cardul lui e roșu și scrie „Tu ești impostorul”. Oprit: vede doar un cuvânt și trebuie să-și dea seama.'), prefs.show_role) }}</div>
+  </section>
+
+  <section>
+    <div class="section-head">
+      <h2>{{ t('Categorii') }}</h2>
+      <button type="button" class="text-btn" id="toggle-all"></button>
+    </div>
+    {{ category_picker(categories, prefs.categories) }}
+  </section>
+
+  <section>
+    <h2>{{ t('Reguli') }}</h2>
+    <div class="row">
+      <span class="row-text"><strong>{{ t('Runde') }}</strong><small>{{ t('Fiecare rundă are alt cuvânt și alt impostor.') }}</small></span>
+      {{ stepper('round-count', t('Număr de runde'), prefs.rounds) }}
+    </div>
+    {{ switch('hints', t('Arată categoria'), t('Toți văd din ce categorie este cuvântul.'), prefs.hints) }}
+    {{ switch('final-guess', t('Ultima șansă'), t('Impostorul prins poate câștiga dacă ghicește cuvântul grupului.'), prefs.final_guess) }}
+    {% if multi %}
+    <fieldset class="timer-field">
+      <legend><strong>{{ t('Tururi de indicii') }}</strong></legend>
+      <p class="muted">{{ t('Liber: după fiecare tur, gazda alege dacă mai faceți unul.') }}</p>
+      {{ segments('laps', laps, prefs.laps, t('Liber'), '') }}
+    </fieldset>
+    <fieldset class="timer-field">
+      <legend><strong>{{ t('Timp pentru un indiciu') }}</strong></legend>
+      {{ segments('timer', timers, prefs.timer, t('Fără'), ' s') }}
+    </fieldset>
+    {% endif %}
+  </section>
+</main>
+<footer class="dock">
+  <p class="dock-note" id="summary" aria-live="polite"></p>
+  <button class="btn btn-primary btn-xl" id="start">{{ t('Salvează') if editing else t('Creează camera') if multi else t('Începe jocul') }}</button>
+</footer>
+<script type="application/json" id="setup-data">{{ {'prefs': prefs, 'rules': rules, 'multi': multi, 'editing': editing, 'lobby': url_for('main.lobby')}|tojson }}</script>
+{% endblock %}

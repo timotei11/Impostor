@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block body %}
+<header class="bar">
+  <span class="bar-title" id="round-label">{% if state.round %}{{ t('Runda {a} din {b}', a=state.round, b=state.rounds) }}{% else %}{{ t('Camera') }}{% endif %}</span>
+  <span class="bar-actions">
+    <button class="icon-btn" data-sound aria-label="{{ t('Sunet') }}">{{ icon('volume-2') }}</button>
+    <button class="icon-btn" id="quit" aria-label="{{ t('Ieși') }}">{{ icon('x') }}</button>
+  </span>
+</header>
+<main class="stage" id="stage">
+  {% block stage %}{% endblock %}
+  {% if state.multi %}<button class="peek" id="peek" type="button" hidden>{{ icon('fingerprint-pattern') }}<span id="peek-text">{{ t('Ține apăsat ca să-ți revezi cuvântul') }}</span></button>{% endif %}
+</main>
+<dialog id="quit-dialog" class="sheet">
+  {% if state.multi %}
+  <h2>{{ t('Ieși din cameră?') }}</h2>
+  <p>{{ t('Ceilalți continuă fără tine. În timpul partidei nu mai poți intra înapoi.') }}</p>
+  <button class="btn btn-danger" id="quit-yes">{{ t('Ieși din cameră') }}</button>
+  <button class="btn btn-ghost" id="quit-no">{{ t('Rămân') }}</button>
+  {% else %}
+  <h2>{{ t('Închizi partida?') }}</h2>
+  <p>{{ t('Runda curentă și scorul se pierd. Jucătorii și setările rămân salvate.') }}</p>
+  <button class="btn btn-danger" id="quit-yes">{{ t('Închide partida') }}</button>
+  <button class="btn btn-ghost" id="quit-no">{{ t('Continuă jocul') }}</button>
+  {% endif %}
+</dialog>
+<script type="application/json" id="state">{{ state|tojson }}</script>
+{% endblock %}

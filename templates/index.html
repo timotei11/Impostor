@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon with context %}
+{% block page %}home{% endblock %}
+{% block body %}
+<header class="bar bar-end">
+  <span class="bar-actions">
+    <a class="icon-btn" href="{{ url_for('main.stats') }}" aria-label="{{ t('Statistici') }}">{{ icon('chart-no-axes-column') }}</a>
+    <button class="icon-btn" data-sound aria-label="{{ t('Sunet') }}">{{ icon('volume-2') }}</button>
+  </span>
+</header>
+<main class="home">
+  <div class="home-title">
+    <h1 class="logo" id="logo" aria-label="IMPOSTOR">
+      <span aria-hidden="true">{% for c in 'IMPO' %}<b>{{ c }}</b>{% endfor %}</span>
+      <span aria-hidden="true">{% for c in 'STOR' %}<b>{{ c }}</b>{% endfor %}</span>
+    </h1>
+    <p class="tagline">{{ t('Să n-ai încredere în nimeni.') }}</p>
+  </div>
+  <nav class="home-nav">
+    {% if view %}
+    <a class="btn btn-primary btn-xl" href="{{ view.url }}">{{ t('Înapoi în cameră') if view.multi else t('Continuă partida') }}</a>
+    <a class="btn btn-ghost" href="{{ url_for('main.new') }}">{{ t('Partidă nouă') }}</a>
+    {% else %}
+    <a class="btn btn-primary btn-xl" href="{{ url_for('main.new') }}">{{ t('Joacă') }}</a>
+    <a class="btn btn-ghost" href="{{ url_for('main.join') }}">{{ t('Intră într-o cameră') }}</a>
+    {% endif %}
+    <div class="home-links">
+      <a href="{{ url_for('main.categories') }}">{{ icon('layout-grid') }}{{ t('Categorii') }}</a>
+      <a href="{{ url_for('main.how_to_play') }}">{{ icon('circle-question-mark') }}{{ t('Cum se joacă') }}</a>
+      <a href="{{ url_for('main.settings') }}">{{ icon('settings') }}{{ t('Setări') }}</a>
+    </div>
+  </nav>
+</main>
+{% endblock %}

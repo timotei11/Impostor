@@ -101,6 +101,7 @@ async function post(path, data = {}) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),
       cache: "no-store",
+      signal: AbortSignal.timeout?.(15000), // o cerere pierdută nu blochează butoanele
     });
   } catch {
     throw { error: t("Nu există conexiune la internet. Verifică și încearcă din nou.") };
@@ -211,20 +212,39 @@ function setupGameChrome() {
   if (state.multi) { setupPeek(); follow(); }
 }
 
-/* Dezvăluie ceva doar cât timp degetul stă apăsat. Cuvântul se cere la apăsare
-   și dispare din pagină la ridicare, la blocarea telefonului sau la ieșire. */
-function holdable(el, { enabled = () => true, reveal, cover }) {
+/* Dezvăluie ceva doar cât timp degetul stă apăsat. Cuvântul se cere la prima
+   apăsare și dispare de pe ecran la ridicare, la blocarea telefonului sau la ieșire. */
+function holdable(el, { enabled = () => true, reveal, cover, ready = () => {} }) {
   let held = false;
-  const press = async () => {
+  let loaded = null;  // { key, secret }: valabil doar pentru jucătorul și runda curentă
+  let loading = null;
+  const keyNow = () => (state.multi ? `r${state.round}` : `s${state.step}`);
+  const showing = () => held && loaded?.key === keyNow() && !document.hidden;
+
+  /* O singură cerere pentru fiecare jucător. Dacă ridici degetul înainte să vină
+     răspunsul, cuvântul e deja aici la următoarea apăsare. */
+  const load = async () => {
+    const key = keyNow();
+    if (loading === key) return;
+    loading = key;
+    el.classList.add("loading");
+    try {
+      const secret = await post("action/reveal", { step: state.step });
+      if (key !== keyNow()) return; // între timp a venit rândul altcuiva
+      loaded = { key, secret };
+      if (showing()) reveal(secret); else ready();
+    } catch (problem) {
+      if (problem.state) update(problem.state); else if (problem.error) toast(problem.error);
+    } finally {
+      if (loading === key) { loading = null; el.classList.remove("loading"); }
+    }
+  };
+  const press = () => {
     if (held || !enabled()) return;
     held = true;
     el.classList.add("pressing");
-    let secret = null;
-    try { secret = await post("action/reveal", { step: state.step }); }
-    catch (problem) {
-      if (problem.state) update(problem.state); else if (problem.error) toast(problem.error);
-    }
-    if (held && secret && !document.hidden) reveal(secret);
+    if (loaded?.key !== keyNow()) loaded = null; // cuvântul altui jucător nu se păstrează
+    if (showing()) reveal(loaded.secret); else load();
   };
   const release = () => {
     if (!held) return;
@@ -238,6 +258,8 @@ function holdable(el, { enabled = () => true, reveal, cover }) {
     press();
   });
   for (const name of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) el.addEventListener(name, release);
+  // Altfel iPhone-ul ia a doua apăsare lungă drept selectare de text și o întrerupe.
+  el.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
   el.addEventListener("contextmenu", (event) => event.preventDefault());
   el.addEventListener("keydown", (event) => {
     if (event.key === " " || event.key === "Enter") { event.preventDefault(); press(); }
@@ -245,7 +267,7 @@ function holdable(el, { enabled = () => true, reveal, cover }) {
   el.addEventListener("keyup", release);
   on(document, "visibilitychange", () => { if (document.hidden) release(); });
   on(window, "pagehide", release);
-  page.signal.addEventListener("abort", release);
+  page.signal.addEventListener("abort", () => { release(); loaded = null; });
 }
 
 function setupPeek() {
@@ -557,6 +579,8 @@ const PAGES = {
     const front = $("#card-front");
     const button = $("#main-action");
     const turn = $("#turn");
+    const hint = $(".card-press span:not(.card-loading)");
+    const hintText = hint.textContent;
     let moving = false;
     const { signal } = page;
 
@@ -583,6 +607,7 @@ const PAGES = {
         sound.buzz(25);
       },
       cover() { front.replaceChildren(); card.classList.remove("open"); },
+      ready() { hint.textContent = t("Cuvântul e gata. Ține apăsat din nou."); },
     });
 
     refresh = () => {
@@ -598,6 +623,7 @@ const PAGES = {
     render = () => {
       const player = state.multi ? state.me : state.current;
       button.disabled = true;
+      hint.textContent = hintText;
       button.textContent = state.multi ? t("Am văzut, sunt gata")
         : state.current + 1 < state.players.length ? t("Am văzut, dau mai departe") : t("Am văzut, gata");
       $("#pass-text").textContent = state.multi ? t("Cuvântul tău,") : t("Pasează telefonul către");

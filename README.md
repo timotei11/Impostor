@@ -90,7 +90,7 @@ La actualizări: înlocuiește fișierele, păstrează folderul `instance/` (sta
 ## Cum sunt protejate cuvintele
 
 - Starea partidei stă pe server, în SQLite. În cookie este doar un identificator: cookie-ul Flask este semnat, nu criptat, deci cuvintele din el s-ar putea citi.
-- Cuvântul vine de la server la fiecare apăsare și dispare din pagină când ridici degetul, blochezi telefonul sau schimbi aplicația.
+- Cuvântul vine de la server la prima apăsare a fiecărui jucător și dispare de pe ecran când ridici degetul, blochezi telefonul sau schimbi aplicația.
 - Nu există parametru cu care să ceri cuvântul altcuiva. În camere, serverul recunoaște telefonul.
 - Dacă impostorul nu trebuie să știe că este impostor, răspunsul are aceeași formă pentru toți.
 - Fiecare acțiune poartă pasul la care a fost făcută, deci un dublu tap nu poate sări peste un jucător.

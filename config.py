@@ -1,12 +1,20 @@
 """Configurarea aplicației. Totul se poate suprascrie prin variabile de mediu."""
+import hashlib
 import os
 import secrets
+import tempfile
 from datetime import timedelta
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 INSTANCE_DIR = Path(os.environ.get("IMPOSTOR_INSTANCE_DIR", BASE_DIR / "instance"))
+
+
+def _live_dir():
+    """Un folder temporar al acestei instalări, separat de alte aplicații."""
+    name = hashlib.sha256(str(INSTANCE_DIR).encode()).hexdigest()[:12]
+    return Path(os.environ.get("IMPOSTOR_LIVE_DIR", Path(tempfile.gettempdir()) / f"impostor-{name}"))
 
 
 def _secret_key():
@@ -36,9 +44,11 @@ def _secret_key():
 class Config:
     SECRET_KEY = _secret_key()
     DATABASE = str(INSTANCE_DIR / "impostor.db")
+    LIVE_DATABASE = str(_live_dir() / "live.db")
     LANGUAGE = os.environ.get("IMPOSTOR_LANGUAGE", "ro")
 
     PERMANENT_SESSION_LIFETIME = timedelta(days=365)
+    SESSION_REFRESH_EACH_REQUEST = False
     SESSION_COOKIE_NAME = "impostor"
     SESSION_COOKIE_HTTPONLY = True
     SESSION_COOKIE_SAMESITE = "Lax"

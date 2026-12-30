@@ -24,7 +24,17 @@ def t(text, **values):
 
 
 def db_path():
+    return current_app.config["LIVE_DATABASE"]
+
+
+def stats_path():
     return current_app.config["DATABASE"]
+
+
+def remember(sid, state):
+    """Copiază setările în baza durabilă. Se cheamă după tranzacția live."""
+    with db.durable(stats_path()) as conn:
+        db.save_profile(conn, sid, state["prefs"], state["name"])
 
 
 def session_id():
@@ -38,15 +48,18 @@ def with_defaults(state):
     prefs = logic.default_prefs(words.category_ids(lang()), t("Jucător {n}"))
     if state and state.get("version") == STATE_VERSION:
         return state
-    if state:  # stare dintr-o versiune mai veche: păstrăm jucătorii și categoriile
-        old = {k: state["prefs"][k] for k in ("players", "categories") if k in state.get("prefs", {})}
+    # Telefon nou pentru baza live: poate are setări salvate mai demult.
+    profile = db.load_profile(stats_path(), session_id()) or {}
+    saved = profile.get("prefs", {})
+    for keep in (saved, {k: saved[k] for k in ("players", "categories") if k in saved}):
         try:
-            prefs = logic.clean_prefs(old, prefs, words.category_ids(lang()))
+            prefs = logic.clean_prefs(keep, prefs, words.category_ids(lang()), multi=True)
+            break
         except GameError:
-            pass
+            continue  # setări dintr-o versiune mai veche: păstrăm doar numele și categoriile
     return {
         "version": STATE_VERSION, "prefs": prefs, "recent": [], "game": None,
-        "room": None, "name": "",
+        "room": None, "name": profile.get("name", ""),
     }
 
 
@@ -200,7 +213,7 @@ def settings():
 
 @bp.get("/stats")
 def stats():
-    totals, top = db.get_stats(db_path(), session_id())
+    totals, top = db.get_stats(stats_path(), session_id())
     names = {c["id"]: c for c in words.category_summaries(lang())}
     top = [{**names[row["id"]], "games": row["games"]} for row in top if row["id"] in names]
     return render_template("stats.html", totals=totals, top=top)
@@ -296,15 +309,15 @@ def leave_room(conn, state, sid, room):
     state["room"] = None
 
 
-def start_room_game(conn, room):
+def start_room_game(room):
+    """Întoarce partidele de trecut în statistici, câte una pentru fiecare telefon."""
     room["game"] = game = logic.new_game(
         room["prefs"], words.pairs_for(lang(), room["prefs"]["categories"]),
         room["recent"], [m["name"] for m in room["members"]],
     )
-    # Fiecare telefon își ține propriile statistici.
-    game["stats_ids"] = [
-        db.record_game(conn, m["sid"], room["prefs"], len(room["members"])) for m in room["members"]
-    ]
+    records = [(db.new_game_id(), m["sid"], room["prefs"], len(room["members"])) for m in room["members"]]
+    game["stats_ids"] = [record[0] for record in records]
+    return records
 
 
 @bp.post("/api/prefs")
@@ -324,6 +337,7 @@ def api_prefs():
             db.save_room(conn, room)
         state["prefs"] = logic.clean_prefs(data, state["prefs"], words.category_ids(lang()), multi=multi)
         db.save_state(conn, sid, state)
+    remember(sid, state)
     return jsonify(ok=True)
 
 
@@ -336,8 +350,12 @@ def api_start():
         state["prefs"] = prefs = logic.clean_prefs(data, state["prefs"], words.category_ids(lang()))
         leave_room(conn, state, sid, room)
         state["game"] = logic.new_game(prefs, words.pairs_for(lang(), prefs["categories"]), state["recent"])
-        state["game"]["stats_ids"] = [db.record_game(conn, sid, prefs, len(prefs["players"]))]
+        record = (db.new_game_id(), sid, prefs, len(prefs["players"]))
+        state["game"]["stats_ids"] = [record[0]]
         db.save_state(conn, sid, state)
+    with db.durable(stats_path()) as conn:
+        db.record_games(conn, [record])
+        db.save_profile(conn, sid, state["prefs"], state["name"])
     return jsonify(state=game_view(state["game"]))
 
 
@@ -355,7 +373,7 @@ def api_quit():
 @bp.post("/api/stats/reset")
 def api_reset_stats():
     body()
-    with db.transaction(db_path()) as conn:
+    with db.durable(stats_path()) as conn:
         db.reset_stats(conn, session_id())
     return jsonify(ok=True)
 
@@ -401,6 +419,7 @@ def api_room_create():
         db.save_room(conn, new_room)
         db.touch(conn, code, sid)
         db.save_state(conn, sid, state)
+    remember(sid, state)
     return jsonify(url=url_for("main.lobby"))
 
 
@@ -426,7 +445,10 @@ def api_room_join():
             db.touch(conn, code, sid)
             db.save_state(conn, sid, state)
         db.save_room(conn, room)
-    return error_response(error) if error else jsonify(url=url_for("main.play"))
+    if error:
+        return error_response(error)
+    remember(sid, state)
+    return jsonify(url=url_for("main.play"))
 
 
 @bp.get("/api/room")
@@ -529,6 +551,16 @@ def api_action(name):
     curentă, deci niciun jucător nu poate fi sărit din greșeală.
     """
     data = body()
+    later = []  # scrieri durabile, făcute după ce ceilalți pot continua
+    response = play_action(name, data, later)
+    if later:
+        with db.durable(stats_path()) as conn:
+            for write, *values in later:
+                write(conn, *values)
+    return response
+
+
+def play_action(name, data, later):
     with db.transaction(db_path()) as conn:
         sid, state, room = load(conn)
         if name not in (MULTI_ACTIONS if room else SINGLE_ACTIONS):
@@ -562,7 +594,7 @@ def api_action(name):
                         raise GameError("Partida este în desfășurare.", stale=True)
                     rooms.back_to_lobby(room)
                     if name == "start":
-                        start_room_game(conn, room)
+                        later.append((db.record_games, start_room_game(room)))
                     me = rooms.member_index(room, sid)
                     save()
                     return jsonify(state=view())
@@ -584,7 +616,6 @@ def api_action(name):
         if advanced:
             game["step"] += 1
         if game["phase"] == "result" and not was_over:
-            for stats_id in game["stats_ids"]:
-                db.record_round(conn, stats_id, game["result"]["winner"])
+            later.append((db.record_round, game["stats_ids"], game["result"]["winner"]))
         save()
         return jsonify(state=view())

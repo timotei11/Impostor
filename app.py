@@ -1,8 +1,9 @@
 """Punctul de intrare. Local: `python app.py`. PythonAnywhere: `from app import app`."""
 import hashlib
+import time
 from functools import partial
 
-from flask import Flask, jsonify, render_template, request, url_for
+from flask import Flask, g, jsonify, render_template, request, url_for
 
 import database
 import words
@@ -14,7 +15,7 @@ def create_app(overrides=None):
     app = Flask(__name__)
     app.config.from_object(Config)
     app.config.update(overrides or {})
-    database.init_db(app.config["DATABASE"])
+    database.init_db(app.config["LIVE_DATABASE"], app.config["DATABASE"])
     app.register_blueprint(bp)
 
     # Amprenta fișierelor statice intră în URL, ca telefoanele să ia mereu versiunea nouă.
@@ -34,8 +35,14 @@ def create_app(overrides=None):
             "asset": lambda name: url_for("static", filename=name, v=version),
         }
 
+    @app.before_request
+    def start_clock():
+        g.started = time.perf_counter()
+
     @app.after_request
     def headers(response):
+        # Cât a lucrat serverul, separat de drumul prin internet (vezi tools/load_test.py).
+        response.headers["Server-Timing"] = f"app;dur={(time.perf_counter() - g.started) * 1000:.1f}"
         if request.endpoint != "static":
             # Nimic din joc nu rămâne în cache sau în istoricul browserului.
             response.headers["Cache-Control"] = "no-store"

@@ -9,6 +9,7 @@ from pathlib import Path
 
 _tmp = tempfile.TemporaryDirectory()
 os.environ["IMPOSTOR_INSTANCE_DIR"] = _tmp.name
+os.environ["IMPOSTOR_LIVE_DIR"] = _tmp.name + "/live"
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import database  # noqa: E402
@@ -31,7 +32,8 @@ class Table:
     def secret(self):
         with self.http.session_transaction() as session:
             sid = session["sid"]
-        return database.read_state(app.config["DATABASE"], sid)["game"]
+        with database.reading(app.config["LIVE_DATABASE"]) as conn:
+            return database.load_state(conn, sid)["game"]
 
     def raw(self, action, **data):
         return self.http.post(f"/api/action/{action}", json={"step": self.state["step"], **data})
@@ -248,7 +250,7 @@ class Room:
 
     @property
     def secret(self):
-        with database.reading(app.config["DATABASE"]) as conn:
+        with database.reading(app.config["LIVE_DATABASE"]) as conn:
             return database.load_room(conn, self.code)["game"]
 
     def play_clues(self):
@@ -424,7 +426,7 @@ class Rooms(unittest.TestCase):
         room = Room(3)
         with room.phones[0].session_transaction() as session:
             sid = session["sid"]
-        with database.transaction(app.config["DATABASE"]) as conn:
+        with database.transaction(app.config["LIVE_DATABASE"]) as conn:
             conn.execute("UPDATE presence SET seen_at = seen_at - 100 WHERE sid = ?", (sid,))
         self.assertEqual(room.view(1)["host"], 1)
         self.assertEqual(room.view(0)["host"], 0)
@@ -461,14 +463,22 @@ class Rules(unittest.TestCase):
         table = Table(5, mode="mystery", show_role=False)  # în Mystery știe mereu
         self.assertEqual([a["word"] is None for a in table.deal()], [i in table.secret["impostors"] for i in range(5)])
 
+    def test_settings_survive_a_lost_live_database(self):
+        table = Table(4, mode="mystery", rounds=5)
+        Path(app.config["LIVE_DATABASE"]).unlink()
+        self.assertEqual(table.http.get("/reveal").status_code, 302)  # partida s-a pierdut
+        state = table.http.post("/api/start", json={}).json["state"]  # dar setările nu
+        self.assertEqual((state["players"], state["rounds"]), (table.names, 5))
+
     def test_old_session_is_upgraded(self):
         http = app.test_client()
         http.get("/")
         with http.session_transaction() as session:
             sid = session["sid"]
         old = {"prefs": {"players": ["Ana", "Ion", "Dan"], "mode": "double", "timer": 90, "categories": ["food"]}, "game": {"phase": "clues"}}
-        with database.transaction(app.config["DATABASE"]) as conn:
-            database.save_state(conn, sid, old)
+        with database.durable(app.config["DATABASE"]) as conn:
+            conn.execute("CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, state TEXT, updated_at INTEGER)")
+            conn.execute("INSERT INTO sessions VALUES (?, ?, 0)", (sid, json.dumps(old)))
         self.assertEqual(http.get("/").status_code, 200)
         self.assertEqual(http.post("/api/start", json={}).json["state"]["players"], ["Ana", "Ion", "Dan"])
 

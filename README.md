@@ -85,6 +85,7 @@ La actualizări: înlocuiește fișierele, păstrează folderul `instance/` (sta
 - Dacă cineva iese, jocul continuă fără el.
 - Telefoanele întreabă serverul la 1,5 secunde. Nu e nevoie de WebSocket sau de alte servicii.
 - O cameră nefolosită 12 ore se șterge.
+- Partidele în curs stau în folderul temporar al serverului, ca să meargă repede. Dacă serverul se mută sau îl golește, se pierd doar ele; statisticile și setările rămân în `instance/`.
 
 ## Cum sunt protejate cuvintele
 
@@ -122,7 +123,7 @@ Simulează jucători care joacă partide întregi, câte 10 într-o cameră. Cam
 | `game_logic.py` | regulile jocului, fără Flask |
 | `rooms.py` | camerele: intrare, gazdă, ieșire |
 | `words.py` | cuvinte și traduceri |
-| `database.py` | sesiuni, camere și statistici în SQLite |
+| `database.py` | două baze SQLite: una rapidă pentru partidele în curs, una durabilă pentru statistici și setări |
 | `config.py` | configurare |
 | `static/js/game.js` | ecranele și schimbarea lor fără reîncărcare |
 | `static/js/sound.js` | muzică, efecte, vibrații |
